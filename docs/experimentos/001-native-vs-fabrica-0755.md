@@ -2,6 +2,14 @@
 
 **Estado em 09/12/2026:** protocolo pré-registrado. Nenhuma rodada ou inferência do benchmark foi iniciada. A baseline de medição é o [Fábrica Next Eval em 9f9e5c9](https://github.com/ftenorio99/fabrica-next-eval/commit/9f9e5c9d9fc3d0aaad4857dce80b7f7f999386b2).
 
+## Escopo aprovado para a execução inicial
+
+O estimando é o benefício incremental de ativar a Fábrica Next 0.75.5 no Claude Code sob portões metodológicos comuns aos dois braços. A comparação mantém triagem, aprovação da spec e veredito final como condições do estudo. Ela não estima a diferença integral entre engenharia nativa e a metodologia Fábrica.
+
+A autorização atual limita a execução a **A1 → B1**, condicionada ao preflight. O segundo par descrito no desenho permanece reservado. Com um só par, resultados elegíveis são descritivos. A regra de confirmação em duas ordens e o limiar de 15% ficam pendentes. Deltas de pares incompatíveis ficam fora de conclusões experimentais.
+
+[Resultado do preflight A1 → B1](001-preflight-a1-b1.md)
+
 ## Demanda selecionada
 
 **EXP-001 · Ler o último snapshot do Codex no METREO.** Acrescentar `metreo codex status --json` para o operador consultar o snapshot local já gravado por `collect`, inclusive quando estiver offline. A demanda é nova para este protocolo. Ela cruza CLI, persistência, atualidade, tratamento de falhas e privacidade. Tem critérios verificáveis com fixtures, sem credenciais e sem consultar provedores.
