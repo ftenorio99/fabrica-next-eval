@@ -1,0 +1,4 @@
+{"type":"api-request","sessionId":"s-fab","id":"ref-review","querySource":"agent:custom:fabrica:revisor"}
+{"type":"assistant","sessionId":"s-fab","requestId":"r3","requestRef":"ref-review","perTurnEffort":"high","attributionSkill":"skill-SENTINELA","message":{"id":"m3","model":"claude-opus-5-5","usage":{"input_tokens":2,"cache_creation_input_tokens":4,"cache_read_input_tokens":8,"output_tokens":6,"output_tokens_details":{"thinking_tokens":5}}}}
+{"type":"assistant","sessionId":"s-fab","requestId":"r3","requestRef":"ref-review","perTurnEffort":"high","message":{"id":"m3","model":"claude-opus-5-5","usage":{"input_tokens":2,"cache_creation_input_tokens":4,"cache_read_input_tokens":8,"output_tokens":6}}}
+{"type":"assistant","sessionId":"s-fab","requestId":"r3","perTurnEffort":"high","message":{"model":"claude-opus-5-5","usage":{"output_tokens":6}}}

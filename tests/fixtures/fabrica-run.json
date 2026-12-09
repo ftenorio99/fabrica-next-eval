@@ -1,0 +1,13 @@
+{
+  "arm": "fabrica",
+  "task": "fixture-01",
+  "initial_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "harness": "claude-code",
+  "harness_version": "2.1.339",
+  "environment": "fixture-local",
+  "model": "claude-opus-5-5",
+  "effort": "high",
+  "criteria": {"CA1": "pass", "CA2": "pass"},
+  "ci": "pass",
+  "interventions": 1
+}
