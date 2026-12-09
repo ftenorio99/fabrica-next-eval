@@ -1,6 +1,6 @@
 # Experimento 001 · Claude Code nativo versus Fábrica Next 0.75.5
 
-**Estado em 09/12/2026:** protocolo pré-registrado. Nenhuma rodada ou inferência do benchmark foi iniciada. A baseline de medição é o [Fábrica Next Eval em 9f9e5c9](https://github.com/ftenorio99/fabrica-next-eval/commit/9f9e5c9d9fc3d0aaad4857dce80b7f7f999386b2).
+**Estado em 09/12/2026:** A1 → B1 encerrado como piloto operacional inelegível para inferência experimental. O segundo par permanece pendente e não foi iniciado. [Auditoria de encerramento](001-auditoria-retrospectiva.md). A baseline de medição é o [Fábrica Next Eval em 9f9e5c9](https://github.com/ftenorio99/fabrica-next-eval/commit/9f9e5c9d9fc3d0aaad4857dce80b7f7f999386b2).
 
 ## Escopo aprovado para a execução inicial
 
@@ -9,6 +9,19 @@ O estimando é o benefício incremental de ativar a Fábrica Next 0.75.5 no Clau
 A autorização atual limita a execução a **A1 → B1**, condicionada ao preflight. O segundo par descrito no desenho permanece reservado. Com um só par, resultados elegíveis são descritivos. A regra de confirmação em duas ordens e o limiar de 15% ficam pendentes. Deltas de pares incompatíveis ficam fora de conclusões experimentais.
 
 [Resultado do preflight A1 → B1](001-preflight-a1-b1.md)
+
+## Emenda aprovada aos portões de A1 e B1
+
+Os dois braços passam pelos mesmos portões intermediários, operados por avaliadores independentes com o Claude Code nativo e a Fábrica desabilitada. Cada avaliação é somente leitura, com sessão nova, sem memória do autor ou do outro braço, na versão 2.1.340, modelo `claude-sonnet-5-5` e esforço `medium`. Cada avaliador recebe artefatos identificados por rótulos opacos. Registre qualquer evidência que revele o tratamento.
+
+- **Portão da spec.** Aplique a mesma rubrica para verificar CA1–CA5, limites de escopo, preservação da coleta, cobertura de falhas e verificabilidade. Registre por critério `pass`, `fail` ou `pending`. A implementação só avança após parecer sem bloqueadores. No braço B, o operador registra esse parecer no portão do plugin como avaliação independente.
+- **Portão do PR.** Aplique CA1–CA5, revisão do diff e verificação do CI ao commit entregue. A avaliação tem acesso somente à árvore final e às evidências funcionais necessárias. As decisões estratégicas finais permanecem humanas. O experimento termina com o parecer técnico e o PR aberto no laboratório privado.
+
+O fluxo de entrega de cada braço permanece em uma sessão principal. Avaliações externas com a configuração comum têm sessões próprias, declaradas como tal. Registrar os tokens e o tempo de cada uma separadamente e incluí-los no controle dos limites do braço. O MVP compara apenas os dois relatórios de execução principal. O total por braço, quando houver cobertura verificável, soma separadamente a execução principal e as avaliações independentes. Se faltar cobertura em qualquer componente, o total do braço fica incompleto.
+
+O operador verifica, antes da primeira inferência, que cada credencial temporária permite ver apenas seu laboratório entre os dois repositórios privados, que o checkout adversário não está montado e que o perfil do harness não compartilha memória. A mesma permissão nominal é aplicada aos dois braços. Os repositórios reais ficam fora do experimento.
+
+[Registro de preparação dos laboratórios](001-laboratorios-a1-b1.md) · [Resultados sanitizados de A1 → B1](001-resultados-a1-b1.md)
 
 ## Demanda selecionada
 

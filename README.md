@@ -9,6 +9,8 @@ CLI local para atribuir o consumo registrado no Claude Code a etapas de engenhar
 - [Revisões, validação e consumo da baseline](docs/experimento-zero/revisoes-e-validacao.md)
 - [Consolidação e auditoria pré-publicação](docs/experimento-zero/publicacao.md)
 - [Protocolo do Experimento 001](docs/experimentos/001-native-vs-fabrica-0755.md)
+- [Auditoria do piloto A1 → B1](docs/experimentos/001-auditoria-retrospectiva.md)
+- [Radar de Oportunidades](docs/radar-de-oportunidades.md)
 
 Cada etapa concluída recebe um registro público vinculado ao commit. Os artefatos privados ficam fora do histórico Git.
 
