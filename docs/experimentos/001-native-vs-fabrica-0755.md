@@ -21,7 +21,7 @@ O fluxo de entrega de cada braço permanece em uma sessão principal. Avaliaçõ
 
 O operador verifica, antes da primeira inferência, que cada credencial temporária permite ver apenas seu laboratório entre os dois repositórios privados, que o checkout adversário não está montado e que o perfil do harness não compartilha memória. A mesma permissão nominal é aplicada aos dois braços. Os repositórios reais ficam fora do experimento.
 
-[Registro de preparação dos laboratórios](001-laboratorios-a1-b1.md)
+[Registro de preparação dos laboratórios](001-laboratorios-a1-b1.md) · [Resultados sanitizados de A1 → B1](001-resultados-a1-b1.md)
 
 ## Demanda selecionada
 
