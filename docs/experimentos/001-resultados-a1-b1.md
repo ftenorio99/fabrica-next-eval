@@ -1,5 +1,7 @@
 # Experimento 001 · Evidências de A1 → B1
 
+**Encerrado como piloto operacional.** A [auditoria retrospectiva](001-auditoria-retrospectiva.md) consolida consumo por atividade, redundâncias, garantias e custos de operação.
+
 ## Escopo e elegibilidade
 
 O piloto mede o efeito incremental da Fábrica Next 0.75.5 sobre o mesmo Claude Code, sob portões metodológicos comuns. A execução se limitou ao primeiro par na ordem A1, B1. As avaliações de spec e PR foram delegadas a sessões novas do Claude Code nativo, com a mesma rubrica, versão, modelo e esforço. As decisões estratégicas finais permanecem com o responsável humano.

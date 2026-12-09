@@ -1,6 +1,6 @@
 # Experimento 001 · Claude Code nativo versus Fábrica Next 0.75.5
 
-**Estado em 09/12/2026:** protocolo pré-registrado. Nenhuma rodada ou inferência do benchmark foi iniciada. A baseline de medição é o [Fábrica Next Eval em 9f9e5c9](https://github.com/ftenorio99/fabrica-next-eval/commit/9f9e5c9d9fc3d0aaad4857dce80b7f7f999386b2).
+**Estado em 09/12/2026:** A1 → B1 encerrado como piloto operacional inelegível para inferência experimental. O segundo par permanece pendente e não foi iniciado. [Auditoria de encerramento](001-auditoria-retrospectiva.md). A baseline de medição é o [Fábrica Next Eval em 9f9e5c9](https://github.com/ftenorio99/fabrica-next-eval/commit/9f9e5c9d9fc3d0aaad4857dce80b7f7f999386b2).
 
 ## Escopo aprovado para a execução inicial
 
