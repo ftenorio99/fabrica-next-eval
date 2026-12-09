@@ -2,6 +2,15 @@
 
 CLI local para atribuir o consumo registrado no Claude Code a etapas de engenharia e comparar execuções já realizadas. A comparação traz consumo, critérios de aceite, CI e intervenções humanas.
 
+## Evidências versionadas
+
+- [Diagnóstico do Experimento Zero](docs/experimento-zero/diagnostico.md)
+- [Auditoria retrospectiva do Opus 5.5 High](docs/experimento-zero/auditoria-opus.md)
+- [Revisões, validação e consumo da baseline](docs/experimento-zero/revisoes-e-validacao.md)
+- [Protocolo do Experimento 001](docs/experimentos/001-native-vs-fabrica-0755.md)
+
+Cada etapa concluída recebe um registro público vinculado ao commit. Os artefatos privados ficam fora do histórico Git.
+
 ## Uso
 
 Execute da raiz do projeto com Python 3.11 ou superior. A implementação usa apenas a biblioteca padrão e foi validada com Python 3.14.4.
