@@ -347,6 +347,7 @@ def session_records(records, session, diagnostics):
 def has_conflicting_requests(fragments, request_for_ref):
     identities = set()
     for fragment in fragments:
+        # A reference can be shared by distinct calls. Follow it only to fill a missing request ID.
         if fragment.request_id:
             identities.add(("request", fragment.request_id))
         elif fragment.request_ref:

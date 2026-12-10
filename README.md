@@ -47,7 +47,10 @@ A seção `external_stage_attribution` mostra quantos IDs foram aplicados
 (`applied`), quantos ficaram sem identificação inequívoca (`unresolved`) e
 quantos foram ignorados por existir uma etapa nativa ou um conflito de etapa
 (`ignored_native_stage`). Os agregados em `stages` seguem a regra de cobertura
-das demais métricas. As etiquetas são declaradas pelo operador. Os totais,
+das demais métricas. Uma referência de requisição pode aparecer em chamadas
+distintas, como na fixture nativa. O leitor usa a referência para resolver
+um ID de requisição ausente e usa o ID explícito quando disponível.
+As etiquetas são declaradas pelo operador. Os totais,
 as partições nativas e o resultado do comparador preservam a mesma semântica.
 IDs e caminhos do registro ficam fora da saída.
 
