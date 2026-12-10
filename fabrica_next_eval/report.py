@@ -344,6 +344,22 @@ def session_records(records, session, diagnostics):
             yield fields
 
 
+def has_conflicting_requests(fragments, request_for_ref):
+    identities = set()
+    for fragment in fragments:
+        if fragment.request_id:
+            identities.add(("request", fragment.request_id))
+        elif fragment.request_ref:
+            requests = request_for_ref.get(fragment.request_ref)
+            if requests:
+                identities.update(("request", request) for request in requests)
+            else:
+                identities.add(("request-ref", fragment.request_ref))
+        if len(identities) > 1:
+            return True
+    return False
+
+
 def unique_object(pairs):
     result = {}
     for key, value in pairs:
@@ -447,22 +463,19 @@ def build_report(transcript: Path, *, stages_path: Path | None = None):
         dims, values, ref, stage_conflict = response(fragments, queries, diagnostics)
         totals.add(values, ref)
         partitions[dims].add(values, ref)
-        if identity_type == "message" and identity in assignments:
-            request_ids = {fragment.request_id for fragment in fragments if fragment.request_id}
-            for fragment in fragments:
-                if not fragment.request_id:
-                    request_ids.update(request_for_ref.get(fragment.request_ref, ()))
-            if len(request_ids) <= 1:
-                attribution["unresolved"] -= 1
-                if stage_conflict or dims[2] != "sem-atribuicao":
-                    attribution["ignored_native_stage"] += 1
-                else:
-                    attribution["applied"] += 1
-                    external[assignments[identity]].add(values, ref)
         observed_versions = {fragment.version for fragment in fragments if fragment.version}
         versions.update(observed_versions)
         unversioned_calls += not observed_versions
         fabrica_observed |= dims[-1] == "revisor-fabrica" or any(f.fabrica for f in fragments)
+        if (identity_type != "message" or identity not in assignments
+                or has_conflicting_requests(fragments, request_for_ref)):
+            continue
+        attribution["unresolved"] -= 1
+        if stage_conflict or dims[2] != "sem-atribuicao":
+            attribution["ignored_native_stage"] += 1
+        else:
+            attribution["applied"] += 1
+            external[assignments[identity]].add(values, ref)
     report = {
         "schema_version": SCHEMA_VERSION,
         "harness": "claude-code",
