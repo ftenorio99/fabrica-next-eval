@@ -170,6 +170,24 @@ class ExternalStages(unittest.TestCase):
         self.assertEqual(result, baseline)
         self.assertEqual(result["diagnostics"]["attribution_conflicts"], 1)
 
+    def test_keeps_request_ref_identity_conflicts_unresolved(self):
+        self.write_transcript([
+            message("anchor-a", "one", 1, requestRef="ref-a"),
+            message("anchor-b", "two", 2, requestRef="ref-b"),
+            message("shared", None, 3, requestRef="ref-a"),
+            message("shared", None, 7, requestRef="ref-b"),
+            message("single-ref", None, 5, requestRef="ref-a"),
+        ])
+        baseline = build_report(self.main)
+        record = self.load_assignments([("shared", "spec"), ("single-ref", "revisar")])
+        self.sidecar.write_text(json.dumps(record))
+        result = build_report(self.main, stages_path=self.sidecar)
+        external = result.pop("external_stage_attribution")
+        self.assertEqual(result, baseline)
+        self.assertEqual((external["applied"], external["unresolved"]), (1, 1))
+        stage, = external["stages"]
+        self.assertEqual((stage["stage"], stage["calls"]), ("revisar", 1))
+
     def test_reports_missing_source_stale_hash_bad_json_repeated_id_and_bad_labels(self):
         self.write_transcript([message("ID-R05-PRIVADO", "one", 1)],
                               [message("child", "two", 2)])

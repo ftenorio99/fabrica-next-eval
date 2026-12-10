@@ -208,7 +208,15 @@ def read_source(path, name, agent_id=None):
     return source
 
 
-def grouped_fragments(fragments, diagnostics):
+def requests_by_reference(fragments):
+    request_for_ref = defaultdict(set)
+    for fragment in fragments:
+        if fragment.request_ref and fragment.request_id:
+            request_for_ref[fragment.request_ref].add(fragment.request_id)
+    return request_for_ref
+
+
+def grouped_fragments(fragments, request_for_ref, diagnostics):
     by_message = defaultdict(list)
     message_for_request = defaultdict(set)
     message_for_ref = defaultdict(set)
@@ -223,10 +231,6 @@ def grouped_fragments(fragments, diagnostics):
             message_for_request[fragment.request_id].add(message)
         if fragment.request_ref:
             message_for_ref[fragment.request_ref].add(message)
-    request_for_ref = defaultdict(set)
-    for fragment in fragments:
-        if fragment.request_ref and fragment.request_id:
-            request_for_ref[fragment.request_ref].add(fragment.request_id)
     for fragment in orphaned:
         requests = request_for_ref.get(fragment.request_ref, set())
         if fragment.request_id:
@@ -285,7 +289,7 @@ def response(fragments, queries, diagnostics):
         values = [None] * len(METRICS)
     dimensions = (models, efforts, stages, origin)
     reference = min(f.ref for f in fragments)
-    return dimensions, values, reference, bad_stage, identity_conflict
+    return dimensions, values, reference, bad_stage
 
 
 @dataclass
@@ -431,7 +435,8 @@ def build_report(transcript: Path, *, stages_path: Path | None = None):
     diagnostics["missing_subagents"] = len(expected_agents - available_agents)
     if not all_fragments:
         raise ValueError("Nenhum registro de resposta Claude Code encontrado.")
-    groups = grouped_fragments(all_fragments, diagnostics)
+    request_for_ref = requests_by_reference(all_fragments)
+    groups = grouped_fragments(all_fragments, request_for_ref, diagnostics)
     totals = Aggregate()
     partitions = defaultdict(Aggregate)
     versions = set()
@@ -439,16 +444,21 @@ def build_report(transcript: Path, *, stages_path: Path | None = None):
     fabrica_observed = False
     for (identity_type, identity), fragments in groups:
         diagnostics["duplicate_fragments"] += len(fragments) - 1
-        dims, values, ref, stage_conflict, identity_conflict = response(fragments, queries, diagnostics)
+        dims, values, ref, stage_conflict = response(fragments, queries, diagnostics)
         totals.add(values, ref)
         partitions[dims].add(values, ref)
-        if identity_type == "message" and identity in assignments and not identity_conflict:
-            attribution["unresolved"] -= 1
-            if stage_conflict or dims[2] != "sem-atribuicao":
-                attribution["ignored_native_stage"] += 1
-            else:
-                attribution["applied"] += 1
-                external[assignments[identity]].add(values, ref)
+        if identity_type == "message" and identity in assignments:
+            request_ids = {fragment.request_id for fragment in fragments if fragment.request_id}
+            for fragment in fragments:
+                if not fragment.request_id:
+                    request_ids.update(request_for_ref.get(fragment.request_ref, ()))
+            if len(request_ids) <= 1:
+                attribution["unresolved"] -= 1
+                if stage_conflict or dims[2] != "sem-atribuicao":
+                    attribution["ignored_native_stage"] += 1
+                else:
+                    attribution["applied"] += 1
+                    external[assignments[identity]].add(values, ref)
         observed_versions = {fragment.version for fragment in fragments if fragment.version}
         versions.update(observed_versions)
         unversioned_calls += not observed_versions
