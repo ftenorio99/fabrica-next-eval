@@ -122,6 +122,13 @@ print("Pré-teste OK: par comparável, 2 e 3 respostas, +7 tokens de saída.")
 PYTHON
 ```
 
+### CI no GitHub
+
+O job **Validar CLI** executa a suíte, a compilação e o pré-teste local em
+cada push. Na conferência de integração, use o resultado do job associado
+ao SHA atual da branch candidata e confira se a base está incluída nesse
+commit.
+
 ### Suíte
 
 ```bash
