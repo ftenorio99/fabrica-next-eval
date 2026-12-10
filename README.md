@@ -34,6 +34,46 @@ Exportações da mesma sessão são sinalizadas mesmo quando o arquivo mudou. Ne
 
 O relatório usa o esquema 2. Gere novamente os relatórios do esquema 1 com `relatar` para recuperar a evidência necessária à comparação.
 
+## Etapas externas
+
+Use `relatar TRANSCRIPT --etapas ARQUIVO.json` para complementar a atribuição
+de respostas sem etapa nativa. O arquivo é um registro local e privado.
+`source_hashes` é um objeto com todos os nomes e SHA-256 de `sources` do
+relatório original. `assignments` é uma lista de objetos com `message_id` e
+`stage`. Use os rótulos `triagem`, `spec`, `implementar`, `revisar`,
+`avancar`, `status`, `metricas` ou `setup`.
+
+A seção `external_stage_attribution` mostra quantos IDs foram aplicados
+(`applied`), quantos ficaram sem identificação inequívoca (`unresolved`) e
+quantos foram ignorados por existir uma etapa nativa ou um conflito de etapa
+(`ignored_native_stage`). Os agregados em `stages` seguem a regra de cobertura
+das demais métricas. As etiquetas são declaradas pelo operador. Os totais,
+as partições nativas e o resultado do comparador preservam a mesma semântica.
+IDs e caminhos do registro ficam fora da saída.
+
+Exemplo a partir da raiz, com uma fixture e seu ID sintético:
+
+```bash
+python3 - <<'PYTHON'
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+command = [sys.executable, "-m", "fabrica_next_eval", "relatar", "tests/fixtures/native.jsonl"]
+report = json.loads(subprocess.check_output(command))
+record = {
+    "source_hashes": {row["source"]: row["sha256"] for row in report["sources"]},
+    "assignments": [{"message_id": "native-2", "stage": "revisar"}],
+}
+with TemporaryDirectory() as directory:
+    path = Path(directory) / "etapas.json"
+    path.write_text(json.dumps(record), encoding="utf-8")
+    subprocess.run([*command, "--etapas", path], check=True)
+PYTHON
+```
+
 ## Decisões e limites
 
 - A unidade de consumo é a resposta nativa. Fragmentos com o mesmo `message.id` são agrupados, inclusive entre arquivos. Quando o ID falta, `requestId` ou `requestRef` só associam o fragmento onde a relação é inequívoca. Respostas sem identidade segura ficam registradas no diagnóstico. Entradas incompatíveis para uma mesma resposta deixam o uso desconhecido. Para saídas cumulativas de fragmentos, usa-se o maior contador registrado.
