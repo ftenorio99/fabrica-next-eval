@@ -24,14 +24,7 @@ python3 -m fabrica_next_eval relatar /caminho/sessao.jsonl
 
 O comando lê o arquivo principal e descobre os arquivos `<sessao>/subagents/agent-*.jsonl` na estrutura nativa do Claude Code. O relatório JSON vai para a saída padrão.
 
-```bash
-saida=$(mktemp -d)
-python3 -m fabrica_next_eval relatar tests/fixtures/native.jsonl > "$saida/native.json"
-python3 -m fabrica_next_eval relatar tests/fixtures/fabrica.jsonl > "$saida/fabrica.json"
-python3 -m fabrica_next_eval comparar \
-  "$saida/native.json" tests/fixtures/native-run.json \
-  "$saida/fabrica.json" tests/fixtures/fabrica-run.json
-```
+O [pré-teste com as fixtures](#pré-teste-local) mostra como gerar dois relatórios e compará-los a partir da raiz do projeto.
 
 A ficha de cada execução declara `arm` (`native` ou `fabrica`), `task`, `initial_commit` (SHA completo), `harness` (`claude-code`), `harness_version`, `environment` (rótulo da configuração relevante), `model` e `effort`. Os resultados são declarados em `criteria` por identificador do critério, `ci` (`pass`, `fail` ou `pending`) e `interventions` (inteiro não negativo). Use identificadores sem dados sensíveis. Os [exemplos de ficha](tests/fixtures/native-run.json) mostram o formato.
 
@@ -51,6 +44,42 @@ O relatório usa o esquema 2. Gere novamente os relatórios do esquema 1 com `re
 - O leitor parte da evidência nativa, seguindo a abordagem do script histórico `stage-usage.py` da Fábrica. A atribuição por etapa e a comparação são a camada do Eval. Franquia e sua procedência ficam no METREO. O MVP não instala coletores nem cria uma integração com o METREO.
 
 ## Validação
+
+### Pré-teste local
+
+Execute este bloco em Bash a partir da raiz do projeto. Ele gera os relatórios em um diretório temporário, executa a comparação e verifica os resultados conhecidos do par. As fichas usam resultados de CI sintéticos. A execução verifica o CLI local e usa somente os arquivos versionados.
+
+```bash
+python3 - <<'PYTHON'
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+cli = [sys.executable, "-m", "fabrica_next_eval"]
+fixtures = Path("tests/fixtures")
+with TemporaryDirectory() as directory:
+    native, fabrica = (Path(directory) / name for name in ("native.json", "fabrica.json"))
+    for name, path in (("native", native), ("fabrica", fabrica)):
+        with path.open("wb") as report:
+            subprocess.run([*cli, "relatar", fixtures / f"{name}.jsonl"],
+                           stdout=report, check=True)
+    comparison = json.loads(subprocess.check_output([
+        *cli, "comparar", native, fixtures / "native-run.json",
+        fabrica, fixtures / "fabrica-run.json",
+    ]))
+
+calls = comparison["totals"]["calls"]
+output = comparison["totals"]["tokens"]["output_tokens"]
+if (comparison["comparable_conditions"], calls["baseline"], calls["candidate"],
+        output["delta"]) != (True, 2, 3, 7):
+    raise SystemExit("O par de fixtures divergiu do resultado esperado.")
+print("Pré-teste OK: par comparável, 2 e 3 respostas, +7 tokens de saída.")
+PYTHON
+```
+
+### Suíte
 
 ```bash
 python3 -m unittest discover -s tests -v
