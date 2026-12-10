@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validar CLI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Baixar o commit do push
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Confirmar o commit e executar a suíte
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 --version
+          python3 -m unittest discover -s tests -v
+          python3 -m compileall -q fabrica_next_eval tests
+
+      - name: Conferir o exemplo local do README
+        run: |
+          python3 - <<'PYTHON'
+          import re
+          import subprocess
+          from pathlib import Path
+
+          section = Path("README.md").read_text(encoding="utf-8").split("### Pré-teste local", 1)[1]
+          example = re.search(r"\x60{3}bash\n(.*?)\x60{3}", section, re.S)[1]
+          subprocess.run(["bash", "-eu", "-c", example], check=True)
+          PYTHON

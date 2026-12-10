@@ -110,6 +110,136 @@ class Reports(unittest.TestCase):
         self.assertEqual([row["origin"] for row in report["partitions"]], ["principal"])
 
 
+class ExternalStages(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name)
+        self.main = self.root / "LOCAL-PRIVADO.jsonl"
+        self.sidecar = self.root / "MAPA-PRIVADO.json"
+        self.children = self.main.with_suffix("") / "subagents"
+
+    def write_transcript(self, rows, child_rows=()):
+        self.main.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        if child_rows:
+            self.children.mkdir(parents=True)
+            (self.children / "agent-local.jsonl").write_text(
+                "".join(json.dumps(row) + "\n" for row in child_rows))
+
+    def load_assignments(self, labels, *, transcript=None):
+        baseline = build_report(transcript or self.main)
+        return {"source_hashes": {row["source"]: row["sha256"] for row in baseline["sources"]},
+                "assignments": [{"message_id": message_id, "stage": stage}
+                                for message_id, stage in labels]}
+
+    def test_cli_deduplicates_and_keeps_native_data_and_unknown_usage(self):
+        private_id = "ID-R05-PRIVADO"
+        self.write_transcript([message(private_id, "one", 4)],
+                              [message(private_id, "one", 7)])
+        baseline = build_report(self.main)
+        self.sidecar.write_text(json.dumps(self.load_assignments([(private_id, "revisar")])))
+        result = cli("relatar", self.main, "--etapas", self.sidecar)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        enriched = json.loads(result.stdout)
+        external = enriched.pop("external_stage_attribution")
+        self.assertEqual(enriched, baseline)
+        self.assertEqual({k: external[k] for k in ("applied", "unresolved", "ignored_native_stage")},
+                         {"applied": 1, "unresolved": 0, "ignored_native_stage": 0})
+        stage, = external["stages"]
+        self.assertEqual((stage["stage"], stage["calls"]), ("revisar", 1))
+        self.assertEqual(stage["tokens"]["output_tokens"], {"total": 7, "observed_calls": 1})
+        self.assertEqual(stage["tokens"]["thinking_tokens"], {"total": None, "observed_calls": 0})
+        for value in (private_id, self.sidecar.name, "agent-local.jsonl", str(self.main)):
+            self.assertNotIn(value, result.stdout + result.stderr)
+
+    def test_protects_native_stages_and_leaves_inconclusive_ids_unresolved(self):
+        self.write_transcript([
+            message("known", "one", 1, attributionSkill="fabrica:implementar"),
+            message("conflict", "two", 2, attributionSkill="fabrica:spec"),
+            message("conflict", "two", 3, attributionSkill="fabrica:revisar"),
+            message("same-id", "three", 4), message("same-id", "four", 5),
+            message(None, "request-only", 6),
+        ])
+        self.sidecar.write_text(json.dumps(self.load_assignments(
+            [(value, "status") for value in ("known", "conflict", "same-id", "request-only", "absent")])))
+        baseline = build_report(self.main)
+        result = build_report(self.main, stages_path=self.sidecar)
+        self.assertEqual(result.pop("external_stage_attribution"), {
+            "applied": 0, "ignored_native_stage": 2, "unresolved": 3, "stages": [],
+        })
+        self.assertEqual(result, baseline)
+        self.assertEqual(result["diagnostics"]["attribution_conflicts"], 1)
+
+    def test_keeps_request_ref_identity_conflicts_unresolved(self):
+        self.write_transcript([
+            message("anchor-a", "one", 1, requestRef="ref-a"),
+            message("anchor-b", "two", 2, requestRef="ref-b"),
+            message("explicit-on-shared-ref", "two", 4, requestRef="shared-ref"),
+            message("different-explicit-id", "one", 5, requestRef="shared-ref"),
+            message("ambiguous-shared-ref", None, 6, requestRef="shared-ref"),
+            message("shared", None, 3, requestRef="ref-a"),
+            message("shared", None, 7, requestRef="ref-b"),
+            message("single-ref", None, 5, requestRef="ref-a"),
+            message("unmapped", None, 6, requestRef="unmapped-a"),
+            message("unmapped", None, 8, requestRef="unmapped-b"),
+            message("mixed", None, 8, requestRef="ref-a"),
+            message("mixed", None, 10, requestRef="unmapped-b"),
+            message("anchor-c", "one", 6, requestRef="ref-c"),
+            message("linked", None, 8, requestRef="ref-a"),
+            message("linked", None, 9, requestRef="ref-c"),
+        ])
+        baseline = build_report(self.main)
+        unresolved = ("shared", "unmapped", "mixed", "ambiguous-shared-ref")
+        record = self.load_assignments([(mid, "spec") for mid in unresolved] +
+                                       [(mid, "revisar") for mid in ("explicit-on-shared-ref", "single-ref", "linked")])
+        self.sidecar.write_text(json.dumps(record))
+        result = build_report(self.main, stages_path=self.sidecar)
+        external = result.pop("external_stage_attribution")
+        self.assertEqual(result, baseline)
+        self.assertEqual((external["applied"], external["unresolved"]), (3, 4))
+        stage, = external["stages"]
+        self.assertEqual((stage["stage"], stage["calls"]), ("revisar", 3))
+
+    def test_reports_missing_source_stale_hash_bad_json_repeated_id_and_bad_labels(self):
+        self.write_transcript([message("ID-R05-PRIVADO", "one", 1)],
+                              [message("child", "two", 2)])
+        valid = self.load_assignments([("ID-R05-PRIVADO", "revisar")])
+        source_hashes = valid["source_hashes"]
+        bad_inputs = {
+            "missing source": json.dumps(valid | {"source_hashes": {"main": source_hashes["main"]}}),
+            "stale hash": json.dumps(valid | {"source_hashes": source_hashes | {"subagent-001": "0" * 64}}),
+            "missing fields": json.dumps({"assignments": []}),
+            "duplicate id": json.dumps(valid | {"assignments": valid["assignments"] * 2}),
+            "duplicate field": '{"source_hashes": {}, "assignments": [], "assignments": []}',
+            "unknown stage": json.dumps(valid | {"assignments": [
+                {"message_id": "ID-R05-PRIVADO", "stage": "ETAPA-PRIVADA"}]}),
+            "invalid stage type": json.dumps(valid | {"assignments": [
+                {"message_id": "ID-R05-PRIVADO", "stage": []}]}),
+            "malformed": '{ "ID-R05-PRIVADO": ',
+        }
+        for name, data in bad_inputs.items():
+            with self.subTest(name=name):
+                self.sidecar.write_text(data)
+                result = cli("relatar", self.main, "--etapas", self.sidecar)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("registro de etapas", result.stderr.lower())
+                for value in ("ID-R05-PRIVADO", "ETAPA-PRIVADA", str(self.main), str(self.sidecar)):
+                    self.assertNotIn(value, result.stderr)
+
+    def test_comparison_ignores_external_section(self):
+        native_path, fabrica_path = (FIXTURES / name for name in ("native.jsonl", "fabrica.jsonl"))
+        self.sidecar.write_text(json.dumps(self.load_assignments(
+            [("native-2", "revisar")], transcript=native_path)))
+        native = build_report(native_path)
+        detailed = build_report(native_path, stages_path=self.sidecar)
+        self.assertEqual(detailed["external_stage_attribution"]["applied"], 1)
+        candidate = build_report(fabrica_path)
+        a, b = (json.loads((FIXTURES / name).read_text())
+                for name in ("native-run.json", "fabrica-run.json"))
+        self.assertEqual(compare(native, a, candidate, b), compare(detailed, a, candidate, b))
+
+
 class Comparisons(unittest.TestCase):
     def setUp(self):
         self.baseline = build_report(FIXTURES / "native.jsonl")

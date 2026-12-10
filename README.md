@@ -24,14 +24,7 @@ python3 -m fabrica_next_eval relatar /caminho/sessao.jsonl
 
 O comando lê o arquivo principal e descobre os arquivos `<sessao>/subagents/agent-*.jsonl` na estrutura nativa do Claude Code. O relatório JSON vai para a saída padrão.
 
-```bash
-saida=$(mktemp -d)
-python3 -m fabrica_next_eval relatar tests/fixtures/native.jsonl > "$saida/native.json"
-python3 -m fabrica_next_eval relatar tests/fixtures/fabrica.jsonl > "$saida/fabrica.json"
-python3 -m fabrica_next_eval comparar \
-  "$saida/native.json" tests/fixtures/native-run.json \
-  "$saida/fabrica.json" tests/fixtures/fabrica-run.json
-```
+O [pré-teste com as fixtures](#pré-teste-local) mostra como gerar dois relatórios e compará-los a partir da raiz do projeto.
 
 A ficha de cada execução declara `arm` (`native` ou `fabrica`), `task`, `initial_commit` (SHA completo), `harness` (`claude-code`), `harness_version`, `environment` (rótulo da configuração relevante), `model` e `effort`. Os resultados são declarados em `criteria` por identificador do critério, `ci` (`pass`, `fail` ou `pending`) e `interventions` (inteiro não negativo). Use identificadores sem dados sensíveis. Os [exemplos de ficha](tests/fixtures/native-run.json) mostram o formato.
 
@@ -40,6 +33,49 @@ A comparação calcula candidato menos baseline. Ela cruza modelo, esforço, ver
 Exportações da mesma sessão são sinalizadas mesmo quando o arquivo mudou. Nesse caso os deltas ficam indisponíveis. O mesmo vale para deltas de consumo quando falta um subagente esperado. Deltas de outros pares incompatíveis, quando calculáveis, são descritivos. Ausência de resultado aparece como `null` ou `pending`.
 
 O relatório usa o esquema 2. Gere novamente os relatórios do esquema 1 com `relatar` para recuperar a evidência necessária à comparação.
+
+## Etapas externas
+
+Use `relatar TRANSCRIPT --etapas ARQUIVO.json` para complementar a atribuição
+de respostas sem etapa nativa. O arquivo é um registro local e privado.
+`source_hashes` é um objeto com todos os nomes e SHA-256 de `sources` do
+relatório original. `assignments` é uma lista de objetos com `message_id` e
+`stage`. Use os rótulos `triagem`, `spec`, `implementar`, `revisar`,
+`avancar`, `status`, `metricas` ou `setup`.
+
+A seção `external_stage_attribution` mostra quantos IDs foram aplicados
+(`applied`), quantos ficaram sem identificação inequívoca (`unresolved`) e
+quantos foram ignorados por existir uma etapa nativa ou um conflito de etapa
+(`ignored_native_stage`). Os agregados em `stages` seguem a regra de cobertura
+das demais métricas. Uma referência de requisição pode aparecer em chamadas
+distintas, como na fixture nativa. O leitor usa a referência para resolver
+um ID de requisição ausente e usa o ID explícito quando disponível.
+As etiquetas são declaradas pelo operador. Os totais,
+as partições nativas e o resultado do comparador preservam a mesma semântica.
+IDs e caminhos do registro ficam fora da saída.
+
+Exemplo a partir da raiz, com uma fixture e seu ID sintético:
+
+```bash
+python3 - <<'PYTHON'
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+command = [sys.executable, "-m", "fabrica_next_eval", "relatar", "tests/fixtures/native.jsonl"]
+report = json.loads(subprocess.check_output(command))
+record = {
+    "source_hashes": {row["source"]: row["sha256"] for row in report["sources"]},
+    "assignments": [{"message_id": "native-2", "stage": "revisar"}],
+}
+with TemporaryDirectory() as directory:
+    path = Path(directory) / "etapas.json"
+    path.write_text(json.dumps(record), encoding="utf-8")
+    subprocess.run([*command, "--etapas", path], check=True)
+PYTHON
+```
 
 ## Decisões e limites
 
@@ -51,6 +87,49 @@ O relatório usa o esquema 2. Gere novamente os relatórios do esquema 1 com `re
 - O leitor parte da evidência nativa, seguindo a abordagem do script histórico `stage-usage.py` da Fábrica. A atribuição por etapa e a comparação são a camada do Eval. Franquia e sua procedência ficam no METREO. O MVP não instala coletores nem cria uma integração com o METREO.
 
 ## Validação
+
+### Pré-teste local
+
+Execute este bloco em Bash a partir da raiz do projeto. Ele gera os relatórios em um diretório temporário, executa a comparação e verifica os resultados conhecidos do par. As fichas usam resultados de CI sintéticos. A execução verifica o CLI local e usa somente os arquivos versionados.
+
+```bash
+python3 - <<'PYTHON'
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+cli = [sys.executable, "-m", "fabrica_next_eval"]
+fixtures = Path("tests/fixtures")
+with TemporaryDirectory() as directory:
+    native, fabrica = (Path(directory) / name for name in ("native.json", "fabrica.json"))
+    for name, path in (("native", native), ("fabrica", fabrica)):
+        with path.open("wb") as report:
+            subprocess.run([*cli, "relatar", fixtures / f"{name}.jsonl"],
+                           stdout=report, check=True)
+    comparison = json.loads(subprocess.check_output([
+        *cli, "comparar", native, fixtures / "native-run.json",
+        fabrica, fixtures / "fabrica-run.json",
+    ]))
+
+calls = comparison["totals"]["calls"]
+output = comparison["totals"]["tokens"]["output_tokens"]
+if (comparison["comparable_conditions"], calls["baseline"], calls["candidate"],
+        output["delta"]) != (True, 2, 3, 7):
+    raise SystemExit("O par de fixtures divergiu do resultado esperado.")
+print("Pré-teste OK: par comparável, 2 e 3 respostas, +7 tokens de saída.")
+PYTHON
+```
+
+### CI no GitHub
+
+O job **Validar CLI** executa a suíte, a compilação e o pré-teste local em
+cada push. Na conferência de integração, use o resultado do job associado
+ao SHA atual da branch candidata e confira se a base está incluída nesse
+commit.
+
+### Suíte
 
 ```bash
 python3 -m unittest discover -s tests -v

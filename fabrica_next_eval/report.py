@@ -208,7 +208,15 @@ def read_source(path, name, agent_id=None):
     return source
 
 
-def grouped_fragments(fragments, diagnostics):
+def requests_by_reference(fragments):
+    request_for_ref = defaultdict(set)
+    for fragment in fragments:
+        if fragment.request_ref and fragment.request_id:
+            request_for_ref[fragment.request_ref].add(fragment.request_id)
+    return request_for_ref
+
+
+def grouped_fragments(fragments, request_for_ref, diagnostics):
     by_message = defaultdict(list)
     message_for_request = defaultdict(set)
     message_for_ref = defaultdict(set)
@@ -223,10 +231,6 @@ def grouped_fragments(fragments, diagnostics):
             message_for_request[fragment.request_id].add(message)
         if fragment.request_ref:
             message_for_ref[fragment.request_ref].add(message)
-    request_for_ref = defaultdict(set)
-    for fragment in fragments:
-        if fragment.request_ref and fragment.request_id:
-            request_for_ref[fragment.request_ref].add(fragment.request_id)
     for fragment in orphaned:
         requests = request_for_ref.get(fragment.request_ref, set())
         if fragment.request_id:
@@ -244,7 +248,7 @@ def grouped_fragments(fragments, diagnostics):
             diagnostics["unidentified_fragments"] += 1
             continue
         by_message[key].append(fragment)
-    return by_message.values()
+    return by_message.items()
 
 
 def consensus(values, unknown):
@@ -279,10 +283,13 @@ def response(fragments, queries, diagnostics):
         values.append(value)
     if values[-1] is not None and values[-2] is not None and values[-1] > values[-2]:
         bad_usage = True
-    if bad_usage or len(ids) > 1:
+    identity_conflict = len(ids) > 1
+    if bad_usage or identity_conflict:
         diagnostics["ambiguous_responses"] += 1
         values = [None] * len(METRICS)
-    return (models, efforts, stages, origin), values, min(f.ref for f in fragments)
+    dimensions = (models, efforts, stages, origin)
+    reference = min(f.ref for f in fragments)
+    return dimensions, values, reference, bad_stage
 
 
 @dataclass
@@ -337,7 +344,60 @@ def session_records(records, session, diagnostics):
             yield fields
 
 
-def build_report(transcript: Path):
+def has_conflicting_requests(fragments, request_for_ref):
+    identities = set()
+    for fragment in fragments:
+        # A reference can be shared by distinct calls. Follow it only to fill a missing request ID.
+        if fragment.request_id:
+            identities.add(("request", fragment.request_id))
+        elif fragment.request_ref:
+            requests = request_for_ref.get(fragment.request_ref)
+            if requests and len(requests) > 1:
+                return True
+            if requests:
+                identities.add(("request", next(iter(requests))))
+            else:
+                identities.add(("request-ref", fragment.request_ref))
+        if len(identities) > 1:
+            return True
+    return False
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Campo repetido no registro de etapas.")
+        result[key] = value
+    return result
+
+
+def read_stage_assignments(path, sources):
+    try:
+        with path.open("rb") as stream:
+            data = json.load(stream, parse_constant=reject_constant, object_pairs_hook=unique_object)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError("Registro de etapas JSON inválido.") from exc
+    if (not isinstance(data, dict) or data.keys() != {"source_hashes", "assignments"}
+            or not isinstance(data["assignments"], list)):
+        raise ValueError("Formato inválido no registro de etapas.")
+    if data["source_hashes"] != {source.name: source.digest for source in sources}:
+        raise ValueError("As fontes do registro de etapas divergem das fontes observadas.")
+    labels = {}
+    for assignment in data["assignments"]:
+        if not isinstance(assignment, dict) or assignment.keys() != {"message_id", "stage"}:
+            raise ValueError("Atribuição inválida no registro de etapas.")
+        message_id = identifier(assignment["message_id"])
+        stage = identifier(assignment["stage"])
+        if message_id is None or stage not in STAGES:
+            raise ValueError("ID ou etapa inválida no registro de etapas.")
+        if message_id in labels:
+            raise ValueError("ID de mensagem repetido no registro de etapas.")
+        labels[message_id] = stage
+    return labels
+
+
+def build_report(transcript: Path, *, stages_path: Path | None = None):
     subdirectory = transcript.with_suffix("") / "subagents"
     children = [] if subdirectory.is_symlink() else sorted(
         f for f in subdirectory.glob("agent-*.jsonl") if f.is_file() and not f.is_symlink()
@@ -345,6 +405,9 @@ def build_report(transcript: Path):
     sources = [read_source(transcript, "main")]
     sources.extend(read_source(path, f"subagent-{index:03}", path.stem.removeprefix("agent-"))
                    for index, path in enumerate(children, 1))
+    assignments = read_stage_assignments(stages_path, sources) if stages_path is not None else {}
+    external = defaultdict(Aggregate)
+    attribution = {"applied": 0, "unresolved": len(assignments), "ignored_native_stage": 0}
     if len(sources[0].session_ids) > 1:
         raise ValueError("O transcript principal contém mais de uma sessão.")
     session = next(iter(sources[0].session_ids), None)
@@ -391,22 +454,32 @@ def build_report(transcript: Path):
     diagnostics["missing_subagents"] = len(expected_agents - available_agents)
     if not all_fragments:
         raise ValueError("Nenhum registro de resposta Claude Code encontrado.")
-    groups = grouped_fragments(all_fragments, diagnostics)
+    request_for_ref = requests_by_reference(all_fragments)
+    groups = grouped_fragments(all_fragments, request_for_ref, diagnostics)
     totals = Aggregate()
     partitions = defaultdict(Aggregate)
     versions = set()
     unversioned_calls = 0
     fabrica_observed = False
-    for fragments in groups:
+    for (identity_type, identity), fragments in groups:
         diagnostics["duplicate_fragments"] += len(fragments) - 1
-        dims, values, ref = response(fragments, queries, diagnostics)
+        dims, values, ref, stage_conflict = response(fragments, queries, diagnostics)
         totals.add(values, ref)
         partitions[dims].add(values, ref)
         observed_versions = {fragment.version for fragment in fragments if fragment.version}
         versions.update(observed_versions)
         unversioned_calls += not observed_versions
         fabrica_observed |= dims[-1] == "revisor-fabrica" or any(f.fabrica for f in fragments)
-    return {
+        if (identity_type != "message" or identity not in assignments
+                or has_conflicting_requests(fragments, request_for_ref)):
+            continue
+        attribution["unresolved"] -= 1
+        if stage_conflict or dims[2] != "sem-atribuicao":
+            attribution["ignored_native_stage"] += 1
+        else:
+            attribution["applied"] += 1
+            external[assignments[identity]].add(values, ref)
+    report = {
         "schema_version": SCHEMA_VERSION,
         "harness": "claude-code",
         "session_fingerprint": (canonical_digest(["claude-code:session", session]).hex()
@@ -423,3 +496,10 @@ def build_report(transcript: Path):
         ],
         "identical_bash_results": repeat_commands(commands, results),
     }
+    if stages_path is not None:
+        report["external_stage_attribution"] = {
+            **attribution,
+            "stages": [{"stage": stage, **aggregate.json()}
+                       for stage, aggregate in sorted(external.items())],
+        }
+    return report

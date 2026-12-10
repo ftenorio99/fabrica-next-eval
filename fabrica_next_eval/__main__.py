@@ -22,6 +22,8 @@ def main(argv=None):
     actions = parser.add_subparsers(dest="action", required=True)
     report = actions.add_parser("relatar", help="Agrega um transcript local Claude Code.")
     report.add_argument("transcript", type=Path)
+    report.add_argument("--etapas", type=Path, metavar="ARQUIVO.json",
+                        help="Atribui etapas a respostas com um registro declarativo local.")
     comparison = actions.add_parser("comparar", help="Compara relatórios já gerados.")
     for argument in ("baseline", "ficha_baseline", "candidate", "ficha_candidate"):
         comparison.add_argument(argument, type=Path)
@@ -29,7 +31,7 @@ def main(argv=None):
 
     try:
         if arguments.action == "relatar":
-            result = build_report(arguments.transcript)
+            result = build_report(arguments.transcript, stages_path=arguments.etapas)
         else:
             result = compare(*(read_json(getattr(arguments, key)) for key in
                                ("baseline", "ficha_baseline", "candidate", "ficha_candidate")))
