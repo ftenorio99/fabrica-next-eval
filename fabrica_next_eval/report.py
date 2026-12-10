@@ -352,8 +352,10 @@ def has_conflicting_requests(fragments, request_for_ref):
             identities.add(("request", fragment.request_id))
         elif fragment.request_ref:
             requests = request_for_ref.get(fragment.request_ref)
+            if requests and len(requests) > 1:
+                return True
             if requests:
-                identities.update(("request", request) for request in requests)
+                identities.add(("request", next(iter(requests))))
             else:
                 identities.add(("request-ref", fragment.request_ref))
         if len(identities) > 1:

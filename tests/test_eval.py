@@ -176,6 +176,7 @@ class ExternalStages(unittest.TestCase):
             message("anchor-b", "two", 2, requestRef="ref-b"),
             message("explicit-on-shared-ref", "two", 4, requestRef="shared-ref"),
             message("different-explicit-id", "one", 5, requestRef="shared-ref"),
+            message("ambiguous-shared-ref", None, 6, requestRef="shared-ref"),
             message("shared", None, 3, requestRef="ref-a"),
             message("shared", None, 7, requestRef="ref-b"),
             message("single-ref", None, 5, requestRef="ref-a"),
@@ -188,13 +189,14 @@ class ExternalStages(unittest.TestCase):
             message("linked", None, 9, requestRef="ref-c"),
         ])
         baseline = build_report(self.main)
-        record = self.load_assignments([(mid, "spec") for mid in ("shared", "unmapped", "mixed")] +
+        unresolved = ("shared", "unmapped", "mixed", "ambiguous-shared-ref")
+        record = self.load_assignments([(mid, "spec") for mid in unresolved] +
                                        [(mid, "revisar") for mid in ("explicit-on-shared-ref", "single-ref", "linked")])
         self.sidecar.write_text(json.dumps(record))
         result = build_report(self.main, stages_path=self.sidecar)
         external = result.pop("external_stage_attribution")
         self.assertEqual(result, baseline)
-        self.assertEqual((external["applied"], external["unresolved"]), (3, 3))
+        self.assertEqual((external["applied"], external["unresolved"]), (3, 4))
         stage, = external["stages"]
         self.assertEqual((stage["stage"], stage["calls"]), ("revisar", 3))
 
